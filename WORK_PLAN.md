@@ -214,6 +214,53 @@ ou da acesso a conta de outra pessoa, sem aparecer como erro.
 
 ---
 
+## Review Senior do Ciclo 46 (PR #177, mergeada na `main`) -- APROVADO com ressalvas
+
+**Verificacao local (main pos-#177):** `dotnet build -c Release --no-incremental` = 0 warnings / 0 erros.
+`dotnet test Confirmai.Tests` = 2872 passed / 25 failed / 2897 (mesma contagem declarada no PR).
+As 24 de `ProgramConfigurationTests` falham por ambiente (credencial/disponibilidade do Postgres local,
+`28P01`/`53300`); a 25a foi `PartidasDateTooltipIntegrationTests` (no PR foi `AdminPaymentsDeepLink...`) e
+**passa isolada** -- flake de paralelismo, nao regressao. Nenhum teste de UI foi rodado: a parte visual
+(itens 1, 3, 6, 7, 8, 9, 14, 15, 16) foi revisada so por leitura de CSS/markup; validacao final e do Robson em prod.
+
+**Conferido e correto**
+- Fase 1: os 5 metodos de `GroupFeaturesService` negam nao-admin no servico (com auditoria `GroupConfigChangeDenied`)
+  antes de qualquer `SaveChanges`; regra unica `EventAccess.CanManage/CanManageAsync` (admin do grupo OU do sistema)
+  em todos os call sites -- nao sobrou `CreatedByUserId ==` autorizando partida/recorrencia; `EventAccess.IsAdmin`
+  ficou sem chamadores. `OnParametersSetAsync` + reset de estado nas 5 paginas de grupo. `auth-changed.js`
+  (BroadcastChannel + storage + `pageshow`) recarrega abas com identidade antiga. Logout so por POST com antiforgery.
+  Aba de taxa da plataforma so existe no ramo admin de `Payments.razor`. `ShowNav` esconde o menu de nao-membro.
+- Fase 2: `box-sizing: border-box` em `.btn`/`.status-badge` (causa-raiz dos itens 1 e 9); tabela de partidas virou
+  lista `.event-row` unica (sem duplicacao web/mobile); taxa da plataforma vira cartao em <=768px com `data-th`.
+- Fase 3: hero em grid nav | identidade | voltar, 2 linhas em <=1100px, centralizado no mobile; convite saiu da config
+  e virou `GroupInviteModal` (WhatsApp + copiar link/codigo + Web Share) para todo membro.
+- Fases 4/5: vazio da home com 1 CTA contextual; tokens `--hero-metal-*` so em `tokens.css`; tons `--players-*`;
+  data/hora na linha do nome do grupo; chips "em breve"; promos com rotacao. i18n PT/EN/ES presente nas chaves novas.
+  Nenhum hex/rgba novo fora de `tokens.css`.
+
+**Ressalvas (nao bloqueantes -- entram no proximo ciclo)**
+1. **Botao "Compartilhar" do modal nao faz nada no desktop sem Web Share API** (Firefox, Chrome desktop em varios
+   SOs): `confirmaiShare.share` devolve `false` e o clique fica sem feedback. Usar `confirmaiShare.canShare()` para
+   esconder o botao (ou cair em copiar link com mensagem). WhatsApp e copiar seguem funcionando.
+2. **`Pages/Futsal/Schedule/Index.razor.cs` `ToggleSchedule`** altera `IsActive` sem revalidar admin no handler
+   (so a listagem e filtrada). Risco baixo (circuito de admin rebaixado), mas foge da regra "servico/handler nao
+   confia na tela" do item 1.5. Adicionar `GroupAccess.IsGroupAdminAsync || admin de sistema` antes do `SaveChanges`.
+3. **Logout agora exige 2 cliques** (link do menu abre pagina de confirmacao). Seguro, mas UX pior. Recomendado:
+   trocar o `<a href="/Identity/Account/Logout">` do `MainLayout` por um `<form method="post">` com antiforgery,
+   mantendo o GET como fallback. **Decisao do Robson.**
+4. **`Promo__ShowDemo` default `true`**: prod mostra os 3 anuncios ficticios (CTA -> `/contact`) ate configurar
+   anuncio real ou setar `Promo__ShowDemo=false`. Foi o pedido (item 5); ja esta no checklist de configuracao.
+5. **Itens 10/11 sem reproducao registrada**: o Pleno nao documentou se reproduziu a troca de conta. A correcao
+   cobre a hipotese (aba antiga), mas a confirmacao depende do teste do Robson em prod com duas contas.
+6. Menores: `span tabindex="0"` (tooltip de data) dentro do `<a class="event-row">` -- foco aninhado em elemento
+   interativo; modal de convite sem focus trap; `.home-btn` em `Index.razor.css` e `.player-tag--open/--full`
+   ficaram sem uso aparente; `events.css`/`events-table.css` ainda tem ~40 seletores possivelmente orfaos
+   (pre-existentes, estimativa por grep); "Grupo nao encontrado." hardcoded em PT no `GroupFeaturesService`
+   (pre-existente). `Partidas.razor.css` tem comentario desatualizado citando events-table.
+
+**Divida de infra (recorrente):** a suite completa nao fica verde fora do CI por causa do Postgres
+(`ProgramConfigurationTests` + flakes de conexao sob paralelismo). Vale um ciclo curto para estabilizar.
+
 ## Ciclo 46 (Pleno) -- 16 pontos do Robson em prod: niveis de acesso, estouros de layout, hero do grupo, convite pra todos, home e coluna lateral [EXECUTADO -- ver review]
 
 **Objetivo:** fechar os 16 pontos que o Robson levantou em prod (21/11/2026). O Senior so planejou e leu o codigo; **nada foi implementado**. Ordem: funcional (acesso) primeiro, depois bug de layout, depois lapidacao. 1 branch, 1 PR, commits por fase. O C44 (remocao do legado) continua reservado e independente.
